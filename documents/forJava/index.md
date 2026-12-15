@@ -14,7 +14,7 @@ hero:
       link: ./Javaコーディング規約.md
 ---
 
-一般的に行われているコーディング規約から、Stream API やラムダ式、最新の Java25 で追加された構文にも対応しています。
+一般的に行われているコーディング規約から、Stream API やラムダ式、Java 25 までに追加された構文にも対応しています。
 
 # Java Coding Standards
 
