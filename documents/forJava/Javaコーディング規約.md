@@ -5,7 +5,7 @@ author: Future Enterprise Coding Standards
 head:
   - - meta
     - name: keywords
-      content: Javaコーディング規約,Java21,コーディング規約,Java
+      content: Javaコーディング規約,Java25,コーディング規約,Java
 ---
 
 <page-title/>
@@ -194,6 +194,16 @@ head:
   ```
 
 ## 変数全般
+
+- 構文上必要で、値を使わない変数には `_` を使用する  
+  不要な宣言は削除する。ラムダ式の引数や拡張 for 文のループ変数など、省略できない場合は無名変数を使う。通常のメソッドやコンストラクタの仮引数には使えない。`_value` のように名前の先頭に `_` を付けることとは異なる。
+
+  ```java
+  // 値の有無だけを使う
+  String status = result.map(_ -> "登録済み").orElse("未登録");
+  ```
+
+  `catch` で例外を参照しない場合も、例外処理を省略してよいかは別途判断する。レコードの一部だけを取り出す例は[レコードパターン](#レコードパターン)を参照する。
 
 - `boolean`変数は`true`/`false` の状態がわかるようにする
 
@@ -477,13 +487,14 @@ head:
 - ファイルの先頭への Copyright の表記について  
   ソースのファイルヘッダにコピーライト標記は法的拘束力がないため、不要とする。  
   ただし、顧客からの要求があった場合を除く。
-- Javadoc コメントには、少なくとも author と version(クラス)、param と return と exception(メソッド)を記述する
-  - 今後もバージョンアップのリリースが予定されているソースでは、上記に加えて since（バージョン）を記述する
-  - `@Override`のあるメソッドでは、上記に加えて`{@Inherit}`を記述する
+- クラスの Javadoc には `@author` と `@version` を記載する。メソッドには引数、戻り値、送出する例外に応じて `@param`、`@return`、`@throws` を記載する
+  - 今後もバージョンアップのリリースが予定されているソースでは、上記に加えて `@since` を記載する
+  - オーバーライドしたメソッドの説明に、継承元の説明の一部または全部を明示的に取り込む場合は `{@inheritDoc}` を使う
 
-- Javadoc 　クラスヘッダコメントのフォーマットは以下の通り
+- Javadoc の記法はプロジェクトで統一する  
+  従来形式の `/** ... */` と Java 23 以降の Markdown 形式の `///` が使える。既存のコードでは周囲の記法に合わせる。新規に Markdown 形式を採用する場合は、使用する IDE、静的解析ツール、ドキュメント生成環境の対応を確認する。
 
-  良い例：
+  従来形式のクラスヘッダ：
 
   ```java
   /**
@@ -492,6 +503,17 @@ head:
    * @author 姓 名
    * @version バージョン YYYY/MM/DD 説明
    */
+  ```
+
+  Markdown 形式では、空行を含めて各行を `///` で始める。型へのリンクは `[Customer]` のように記述する。タグや `{@snippet}` も使える。
+
+  ```java
+  /// 顧客番号で [Customer] を検索する。
+  ///
+  /// @param customerId 顧客番号
+  /// @return 該当する顧客
+  /// @throws IllegalArgumentException 顧客番号が空の場合
+  Customer findCustomer(String customerId);
   ```
 
 - コメントは必要なものだけを簡潔に  
@@ -566,7 +588,20 @@ head:
   import java.util.*;
   ```
 
+- 使用する型は個別にインポートすることを原則とする  
+  Java 25 のモジュールインポート宣言は、モジュールが公開する複数のパッケージの型をまとめて参照できる。型の出所を追いにくくなることがあるため、利用する場合はプロジェクトで適用範囲を決める。
+
+  例えば `java.base` と `java.desktop` の両方をインポートすると、`List` が `java.util.List` と `java.awt.List` のどちらを指すかが曖昧になる。使用する型を個別にインポートして解決する。
+
+  ```java
+  import module java.base;
+  import module java.desktop;
+  import java.util.List;
+  ```
+
 ## コンストラクタ
+
+- [継承](#継承)も参照する。Java 25 では `super(...)` や `this(...)` の前に引数の検証や準備を記述できる。
 
 - public 宣言していないクラスには`public`権限のコンストラクタを作らない  
    良い例：
@@ -925,6 +960,22 @@ head:
 - スーパークラスで private 宣言されているメソッドと同じ名前のメソッドをサブクラスで定義しない  
    スーパークラスにある private メソッドと同じ名前のメソッドをサブクラスで定義しないこと。private メソッドはオーバーライドされず全く別のメソッドとして扱われ、他の人の混乱を招き、バグにつながる恐れがある。
 
+- コンストラクタの引数は、必要に応じて `super(...)` や `this(...)` の前に検証する  
+  Java 25 では、引数を検証したり計算結果を再利用したりするためだけに、補助メソッドや別のコンストラクタを用意する必要がない。
+
+  ```java
+  class PositiveAmount extends Amount {
+      PositiveAmount(int value) {
+          if (value <= 0) {
+              throw new IllegalArgumentException("金額は正の値を指定してください");
+          }
+          super(value);
+      }
+  }
+  ```
+
+  この段階では、構築中のオブジェクトのフィールドを読み取ったり、そのインスタンスメソッドを呼び出したりできない。ただし、自クラスで宣言し、宣言時に初期値を指定していないインスタンスフィールドには、`super(...)` の前に `this.value = value;` のように単純代入できる。継承したフィールドへの代入や、現在値を読み取る `+=` などは不可。
+
 ## インナークラス
 
 - 原則としてインナークラスは利用しない  
@@ -1224,7 +1275,7 @@ head:
   for (String s : array) {
       builder.append(s);
   }
-  System.out.println(builder.toString());
+  IO.println(builder.toString());
   ```
 
   悪い例：
@@ -1234,7 +1285,7 @@ head:
   for (String s : array) {
       string += s;
   }
-  System.out.println(string);
+  IO.println(string);
   ```
 
     <br>
@@ -1304,6 +1355,14 @@ head:
       .collect(Collectors.joining("\n"));
   ```
 
+- 文字列の書式が既定のロケールでよい場合は `formatted()` を使う  
+  書式文字列と引数を続けて読める。外部連携用の数値などでロケールを明示する場合は `String.format(Locale, ...)` を使う。既存コードの統一はプロジェクトで判断する。
+
+  ```java
+  String message = "処理件数は%d件です".formatted(count);
+  String amount = String.format(Locale.ROOT, "%.2f", price);
+  ```
+
 ## 数値
 
 - 誤差の無い計算をするときは、`BigDecimal` クラスを使う  
@@ -1315,7 +1374,7 @@ head:
   BigDecimal a = new BigDecimal("1");
   BigDecimal b = new BigDecimal("1.0");
   if (a.compareTo(b) == 0) {
-      System.out.println("一致");
+      IO.println("一致");
   }
   ```
 
@@ -1326,7 +1385,7 @@ head:
   BigDecimal b = new BigDecimal("1.0");
 
   if (a.equals(b)) {
-      System.out.println("精度が違うためこの分岐には入らない");
+      IO.println("精度が違うためこの分岐には入らない");
   }
   ```
 
@@ -1334,16 +1393,107 @@ head:
 - `BigDecimal`を`String`変換する際は`toString()`ではなく`toPlainString()`を利用すること  
    `toString()`を利用した場合、指数表記になることがあります。
 
-## 日付
+## 日付と時刻 (java.timeパッケージ)
 
-- 日付の文字列のフォーマットには、`SimpleDateFormat`または`DateTimeFormatter`を使う  
-   良い例：
+- 日付や時刻の扱いは`java.time`パッケージのAPIを標準とする  
+  `java.util.Date` は可変で、`SimpleDateFormat` はスレッドセーフではない。新規コードではこれらの使用を原則禁止し、既存 API との連携で必要な場合は境界で変換する。
+
+- 適切な日時クラスを選択する
+
+  | 利用シーン                                                        | クラス                                                                   |
+  | ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
+  | タイムライン上の一点（イベント発生時刻など）                      | `Instant`                                                                |
+  | 日付のみ                                                          | `LocalDate`                                                              |
+  | 時刻のみ                                                          | `LocalTime`                                                              |
+  | 日付と時刻                                                        | `LocalDateTime`                                                          |
+  | タイムゾーンを考慮した日付と時刻                                  | `ZonedDateTime`                                                          |
+  | UTCからのオフセットを考慮した日付と時刻                           | `OffsetDateTime`                                                         |
+  | 特定の日付や時刻に依存しない期間（時間量）<br>例: 2時間30分       | `Duration`                                                               |
+  | 特定の日付や時刻に依存しない期間（日付ベース）<br>例: 1年2ヶ月3日 | `Period`                                                                 |
+  | タイムゾーン                                                      | 常に `ZoneId` を使用<br>`"Asia/Tokyo"`のような地域名で指定することを推奨 |
+
+- 業務上の現在日時は、業務のタイムゾーンを設定した `Clock` を外部から渡して取得する  
+  テストでは `Clock.fixed(...)` を渡すことで、日付が変わる境界の動作を再現できる。
+
+  良い例：
 
   ```java
-  Date date = new Date();
-  SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy/MM/dd");
-  String s = dateFormat.format(date);
+  public class MyService {
+      private final Clock clock;
+
+      public MyService(Clock clock) {
+          this.clock = clock;
+      }
+
+      public LocalDate today() {
+          return LocalDate.now(clock);
+      }
+  }
   ```
+
+  悪い例:
+
+  ```java
+  // デフォルトのシステム時刻に依存
+  LocalDate today = LocalDate.now();
+  ```
+
+- 日時のフォーマットとパースには、スレッドセーフな`DateTimeFormatter`を使用する
+
+  良い例:
+
+  ```java
+  DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss");
+  LocalDateTime dateTime = LocalDateTime.parse("2024/10/26 13:45:00", formatter);
+  String formatted = dateTime.format(formatter);
+  ```
+
+- 日時の前後関係には `isAfter()` や `isBefore()` を使う  
+  異なるタイムゾーンの `ZonedDateTime` が同じ瞬間を表すかは `isEqual()` で判定する。`equals()` はタイムゾーンなども比較する。
+
+  良い例:
+
+  ```java
+  if (dateTime1.isAfter(dateTime2)) {
+    // dateTime1がdateTime2より後の場合
+  }
+  ```
+
+- 暦に沿った日付の計算と、経過時間の計算を区別する  
+  年、月、日を扱う契約期間には `Period`、タイムアウトや経過時間には `Duration` を使う。エポックミリ秒に定数を加えて翌日を求めない。夏時間の開始日をまたぐと、翌日の同じ現地時刻までが 23 時間になることがある。
+
+  ```java
+  // ニューヨークでは 2025年3月9日 午前2:00 に夏時間が始まり、時計が 3:00 へ 1 時間進む
+  // そのため 3月8日 12:00 から 3月9日 12:00 までは 23 時間しかない
+  var start = ZonedDateTime.of(2025, 3, 8, 12, 0, 0, 0, ZoneId.of("America/New_York"));
+  var tomorrow = start.plusDays(1);                // 3月9日 12:00
+  var after24h = start.plus(Duration.ofHours(24)); // 3月9日 13:00
+  ```
+
+  `LocalDate` の日数差には `ChronoUnit.DAYS.between(from, to)`、2 つの `Instant` の間の時間量には `Duration.between(start, end)` または `start.until(end)` を使う。
+
+- 処理時間の計測には同一 JVM 内の `System.nanoTime()` の差分を使う
+
+  ```java
+  long startNanos = System.nanoTime();
+  // 計測対象の処理
+  Duration elapsed = Duration.ofNanos(System.nanoTime() - startNanos);
+  IO.println("処理時間: " + elapsed.toMillis() + "ミリ秒");
+  ```
+
+- 待ち時間やタイムアウトは単位が分かる形で指定する  
+  `Duration` で受け取った値は、対応する API にそのまま渡す。固定の単位を明示する場合は `TimeUnit.SECONDS.sleep(2)` とも書ける。下記は割り込みを呼び出し元に伝える例である。
+
+  ```java
+  static void pause(Duration delay) throws InterruptedException {
+      Thread.sleep(delay);
+  }
+  ```
+
+- `ZonedDateTime`と`OffsetDateTime`を使い分ける  
+  `ZonedDateTime`: 「東京時間」や「ニューヨーク時間」のように、**特定のタイムゾーンルール（サマータイムを含む）を考慮する必要がある場合**に使用する。ユーザーの地域に合わせた日時を表示する際などに適する。
+
+  `OffsetDateTime`: ログのタイムスタンプやAPI間のデータ交換など、**UTCからの固定オフセット（例: `+09:00`）のみで十分な場合**に使用する。オフセットはサマータイムのルールを保持しないため、将来の日時計算には不向きな場合がある。
 
 ## 三項演算子
 
@@ -1386,7 +1536,7 @@ head:
   良い例：
 
   ```java
-  var date = LocalDate.now();
+  var date = LocalDate.now(clock);
   var off = switch (date.getDayOfWeek()) {
       case MONDAY -> {
           if (myCalendar.isOff(date) || localCalendar.isHoliday(date)) {
@@ -1403,7 +1553,7 @@ head:
   悪い例：
 
   ```java
-  var date = LocalDate.now();
+  var date = LocalDate.now(clock);
   var off = switch (date.getDayOfWeek()) {
       case MONDAY:
           if (myCalendar.isOff(date) || localCalendar.isHoliday(date)) {
@@ -1497,7 +1647,7 @@ head:
   良い例：
 
   ```java
-  var date = LocalDate.now();
+  var date = LocalDate.now(clock);
   switch (date.getDayOfWeek()) {
       case MONDAY -> {
           if (
@@ -1518,7 +1668,7 @@ head:
   悪い例：
 
   ```java
-  var date = LocalDate.now();
+  var date = LocalDate.now(clock);
   switch (date.getDayOfWeek()) {
       case MONDAY:
           if (
@@ -1566,15 +1716,17 @@ head:
 
 - `instanceof`ではなく`switch`文や式に拡張されたパターンマッチングで記載する。
 
+  値の一部を使わない場合の例は[レコードパターン](#レコードパターン)を参照する。
+
   良い例：
 
   ```java
   static String formatterPatternSwitch(Object obj) {
       return switch (obj) {
-          case Integer i -> String.format("int %d", i);
-          case Long l    -> String.format("long %d", l);
-          case Double d  -> String.format("double %f", d);
-          case String s  -> String.format("String %s", s);
+          case Integer i -> "int %d".formatted(i);
+          case Long l    -> "long %d".formatted(l);
+          case Double d  -> "double %f".formatted(d);
+          case String s  -> "String %s".formatted(s);
           default        -> Objects.toString(obj);
       };
   }
@@ -1586,13 +1738,13 @@ head:
   static String formatter(Object obj) {
       String formatted = "unknown";
       if (obj instanceof Integer i) {
-          formatted = String.format("int %d", i);
+          formatted = "int %d".formatted(i);
       } else if (obj instanceof Long l) {
-          formatted = String.format("long %d", l);
+          formatted = "long %d".formatted(l);
       } else if (obj instanceof Double d) {
-          formatted = String.format("double %f", d);
+          formatted = "double %f".formatted(d);
       } else if (obj instanceof String s) {
-          formatted = String.format("String %s", s);
+          formatted = "String %s".formatted(s);
       }
       return formatted;
   }
@@ -1614,8 +1766,7 @@ head:
    `List`クラスの要素をソートする際は Java8 で追加された`List.sort()`を利用すること。  
    Java 7 以前で利用されていた`Collections.sort()`は利用しないこと。
 - `Collection.forEach()`は利用しない。拡張 for 文の利用を検討する  
-   Java8 で追加されたメソッド。  
-   拡張 for 文を利用したほうが多くの場合でデバッグに有利であり、可読性においても`forEach`の優位性は少ないため、`forEach`は原則利用しない。拡張 for 文を利用する。  
+   Java 8 で追加された `forEach` よりも、拡張 for 文のほうが多くの場合でデバッグしやすい。  
    具体的には下記のメソッドを利用しないこと。
   - `Collection#forEach`
   - `Set#forEach`
@@ -1657,8 +1808,7 @@ head:
   ```
 
 - `Arrays.asList()`は利用せず、`List.of()`を利用する  
-   Java9 で追加されたメソッド。  
-   配列を`List`に置き換える場合や、単純な固定の`List`を生成する際には`List.of()`を利用する。
+   配列や固定の要素から変更できないリストを作る場合は、Java 9 で追加された `List.of()` を利用する。
   - `Arrays.asList()`と`List.of()`の違い  
      `List.of()`で生成した`List`は、完全に不変（Immutable）な`List`で、  
      `Arrays.asList()`で生成した`List`は、サイズのみ不変で、`set`等による値の操作が可能な`List`です。  
@@ -1835,6 +1985,16 @@ head:
 - インデントは統合開発環境の提供するフォーマッタに合わせる
 - 中間処理の数は 3 つ（3 行）程度までを推奨する  
    中間処理の記述が多くなると可読性も悪くなり、デバッグも難しくなるため、3 行程度を目安にロジックを検討すること。
+- 連続する要素をまとめて扱う場合は `gather()` と標準の `Gatherers` を検討する  
+  例えば、移動平均を求めるために、直近 3 件の組を 1 件ずつずらして取り出せる。入力が 3 件未満の場合は、空でない限り全件が 1 組になる。
+
+  ```java
+  var windows = Stream.of(1, 2, 3, 4, 5)
+      .gather(Gatherers.windowSliding(3))
+      .toList();
+  // [[1, 2, 3], [2, 3, 4], [3, 4, 5]]
+  ```
+
 - コメントは、原則として処理中には記載しない  
    難解になってしまった場合のみ処理中の記載を認める
 
@@ -1939,9 +2099,8 @@ head:
 次のリンクも参考にしてください。  
 [Style Guidelines for Local Variable Type Inference in Java](https://openjdk.java.net/projects/amber/LVTIstyle.html)
 
-- 明確な方針で、利用する・利用しないを統一すること  
-   方針無く、`var`を混在させるとソースコードの見通しと保守性が悪くなります。  
-   各プロジェクトで、例えば以下ののような方針で統一してください。
+- `var` の利用可否と適用範囲をプロジェクトで統一する  
+  例として、次のいずれかを選択する。
   1. `var`を利用しない
   2. 原則`var`を利用する
   3. 右辺で、明確に型がわかる場合は`var`を利用する
@@ -2007,9 +2166,8 @@ head:
 
 ## レコード
 
-- 明確な方針で、利用する・利用しないを統一すること  
-  方針無く、`record`とクラスと JavaBeans 形式のクラスや Lombok の @Data の使用を混在させるとソースコードの見通しと保守性が悪くなります。  
-  各プロジェクトで、`record`を利用しないか、`record`の使用しても良い箇所について方針を決めた上で使用するようにしてください。
+- レコードの利用可否と適用範囲をプロジェクトで統一する  
+  通常のクラス、JavaBeans、Lombok の `@Data` などと使い分ける基準を明確にする。
   また、`record`は JavaBeans とは互換性がないため使用している各種ライブラリの対応状況にも注意する必要があります。
 
   方針例： クラス内で処理する一時的なデータを表現するためだけに`record`を使用しても良い。
@@ -2096,6 +2254,21 @@ head:
 
 ## レコードパターン
 
+- レコードの一部の成分だけを使う場合は、不要な成分に無名パターン `_` を使う  
+  例えば `case Integer _` は型を検査して値を使わない。下記の `case Integer x` は値も使う。`Point(int x, _)` の第 2 成分は型を検査せず、変数にも束縛しない。
+
+  ```java
+  record Point(int x, int y) {}
+
+  static int horizontalPosition(Object value) {
+      return switch (value) {
+          case Point(int x, _) -> x;
+          case Integer x -> x;
+          default -> throw new IllegalArgumentException("未対応の型です");
+      };
+  }
+  ```
+
 - レコードパターンは、データの分解と型チェックを同時に行えるため、冗長なコードの削減、型安全性の向上、IDEによる補完やリファクタリング支援などのメリットがあります。  
   これにより、コードの可読性・保守性・安全性が高まるため、レコードを使用する場合はレコードパターンを用いて記述することを推奨します。
 
@@ -2104,7 +2277,7 @@ head:
   ```java
   static void execute(Object obj) {
       if (obj instanceof Point(int x, int y)) {
-          System.out.println(x + y);
+          IO.println(x + y);
       }
   }
   ```
@@ -2115,15 +2288,14 @@ head:
   if (obj instanceof Point p) {
           int x = p.x();
           int y = p.y();
-          System.out.println(x+y);
+          IO.println(x+y);
       }
   ```
 
 ## シールクラス
 
-- 明確な方針で、利用する・利用しないを統一すること  
-  方針無く、`sealed`を利用するとコードの保守性や柔軟性が悪くなります。  
-  各プロジェクトで、`sealed`を利用しないか、`sealed`を利用しても良い箇所について方針を決めた上で使用するようにしてください。
+- シールクラスの利用可否と適用範囲をプロジェクトで統一する  
+  継承を許す範囲と、将来の拡張の必要性を考慮する。
 
   方針例：
   - プロジェクト内で使用する共通機能ライブラリに限定して使用する
@@ -2259,7 +2431,7 @@ head:
           String message = \"""
                   テキストブロックです。
                   \""";
-          System.out.println(message);
+          IO.println(message);
           """;
   ```
 
@@ -2270,14 +2442,14 @@ head:
           String message = \"\"\"
                   テキストブロックです。
                   \"\"\";
-          System.out.println(message);
+          IO.println(message);
           """;
 
   String javaCode = """
           String message = ""\"
                   テキストブロックです。
                   ""\";
-          System.out.println(message);
+          IO.println(message);
           """;
   ```
 
@@ -2457,6 +2629,22 @@ head:
 - `catch` ブロックでは基本、例外処理をする。ただし処理を書いてはいけない部分もあるので、その部分については、"`// ignore`" というコメントを記述すること。
 - 例外クラスは無駄に定義しない
 
+## 省略記法
+
+- 単独で実行する小規模なツールや学習用の例では、コンパクトソースファイルを利用してもよい  
+  Java 25 ではクラス宣言を省略できる。この形式では無名パッケージに属し、`java.base` の公開型が暗黙にインポートされる。名前付きパッケージを使うプロダクションコードやテストコードではクラスを明示する。
+
+  ```java
+  void main() {
+      IO.println("Hello Java!");
+  }
+  ```
+
+  インスタンス `main` メソッドは通常のクラスでも利用できる。起動ツールやフレームワークの要件に応じて、従来の `public static void main(String[] args)` も使用できる。
+
+- `IO.println()` は標準出力を意図した場合に使う  
+  本規約の例では結果の表示に使用する。業務アプリケーションのログはプロジェクトのロガーを使用する。
+
 ## ガベージコレクション
 
 - 原則`finalize()`のオーバーライド実装は禁止
@@ -2503,17 +2691,15 @@ head:
   //TODO：ワークフローの仕様決定待ち　関連チケット#12345
   ```
 
-## Java コメント（3 種類）の使い分け
+## Java コメントの使い分け
 
-Java では 3 種類のコメントが使える。javadoc コメントは`/**`で開始され、`*/`で終わる。C 風コメントは`/*`で開始され`*/`で終わる。単一行コメントは`//`で開始され、そのソースコード行が終わるまで続く。以下の表ではコメントの使い方とその例を示す。（コメントのスタイルに関しては、前述の「標準規約に準拠したコーディング例」を参照）
+| 種類                 | 記法                              | 用途                                                                                       |
+| -------------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
+| ドキュメントコメント | `/** ... */` または連続する `///` | クラスやメソッドなどの宣言の直前に置き、仕様や利用条件を説明する。Javadoc の生成対象になる |
+| ブロックコメント     | `/* ... */`                       | 実装上の背景を複数行で説明する                                                             |
+| 行コメント           | `// ...`                          | 処理の意図や制約を簡潔に補足する                                                           |
 
-| コメント種類                         | 使用方法                                                                                                                                                                                              | 例                                                                                                                                                                                               |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| javadoc コメント<br>`/** comment */` | interface、class、メソッド、フィールドの直前に書く。コメントは javadoc によって処理され、外部ドキュメント(HTML)として生成される。（この形式以外のコメントはドキュメントとして出力されないことに注意） | <code class="comment-code">/\*\*<br> \* 顧客（Customer）-<br> \* 顧客はわれわれがサービスまたは製品を売った人物<br> \* もしくは組織のいずれかである。<br> \* @author 開発太郎<br> \*/</code>     |
-| C 風コメント<br>`/* comment */`      | 特定のコードを無効化したいが、後で使用するかもしれないので残しておくためにコメント化する時や、デバッグ時に一時的に無効化するときに使用する。                                                          | <code class="comment-code">/\*<br> このコードは J.T.Kirk によって 1997.12.9 に前述のコードと置き換えたためコメント化した。2 年間不要であるならば削除せよ。<br> ... (ソースコード) <br>\*/</code> |
-| 単一行コメント<br>`// comment`       | メソッド内にて、ビジネスロジック、コードの概要、一時変数の定義内容などを記述する。                                                                                                                    | <code class="comment-code">// 1995 年 2 月に開始された X 氏の寛大なキャンペーンで<br>// 定められた通り 1000$を超える請求には、全て 5%割引を<br>// 適用する。</code>                              |
-
-※ ロジック中に、頻繁に C 風コメントでコメントを書くとまとめてコメントアウトする場合に不便なため、基本的にロジック中では単一行コメントを利用すること。
+ドキュメントコメントの例は[コメント](#コメント)を参照する。
 
 # パフォーマンス
 
